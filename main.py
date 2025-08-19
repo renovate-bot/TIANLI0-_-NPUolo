@@ -216,13 +216,39 @@ class NPUYOLOInference:
 
         detections = []
 
-        # 解析输出 (假设为YOLOv8格式: [1, 84, 8400])
-        if len(outputs.shape) == 3:
-            outputs = outputs[0]  # 移除batch维度
+        # 处理模型输出维度
+        logger.debug(f"原始输出形状: {outputs.shape}")
 
-        # 转置输出格式
+        # YOLOv8输出格式处理
+        if len(outputs.shape) == 3:
+            # 输出格式: [batch_size, num_features, num_detections]
+            # 例如: [1, 84, 8400] -> [84, 8400]
+            if outputs.shape[0] == 1:
+                outputs = outputs[0]  # 安全地移除batch维度
+                logger.debug(f"移除batch维度后: {outputs.shape}")
+            else:
+                logger.warning(f"意外的batch大小: {outputs.shape[0]}，使用第一个batch")
+                outputs = outputs[0]
+        elif len(outputs.shape) == 2:
+            # 已经是2D格式，无需处理
+            logger.debug("输出已经是2D格式")
+        else:
+            raise ValueError(f"不支持的输出形状: {outputs.shape}")
+
+        # 转置输出格式以便处理
         if outputs.shape[0] == 84:  # [84, 8400] -> [8400, 84]
             outputs = outputs.T
+            logger.debug(f"转置后形状: {outputs.shape}")
+
+        logger.debug(f"最终处理形状: {outputs.shape}")
+
+        # 确保输出格式正确
+        if len(outputs.shape) != 2:
+            raise ValueError(f"处理后的输出应该是2D，实际: {outputs.shape}")
+
+        num_detections, num_features = outputs.shape
+        if num_features < 84:  # 至少需要4个坐标 + 80个类别
+            logger.warning(f"特征数量异常: {num_features}，可能影响检测精度")
 
         for detection in outputs:
             # 提取坐标、置信度和类别分数
@@ -390,8 +416,14 @@ def main() -> int:
     parser.add_argument("--conf", type=float, default=0.5, help="置信度阈值")
     parser.add_argument("--nms", type=float, default=0.4, help="NMS阈值")
     parser.add_argument("--show", action="store_true", help="显示结果")
+    parser.add_argument("--debug", action="store_true", help="启用详细日志")
 
     args = parser.parse_args()
+
+    # 设置日志级别
+    if args.debug:
+        logging.getLogger().setLevel(logging.DEBUG)
+        logger.debug("启用详细日志模式")
 
     try:
         # 初始化推理器
