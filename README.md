@@ -23,7 +23,7 @@
 
 ```bash
 # 克隆仓库
-git clone https://github.com/your-username/NPUolo.git
+git clone https://github.com/Tianli0/NPUolo.git
 cd NPUolo
 
 # 安装依赖
